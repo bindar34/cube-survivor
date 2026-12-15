@@ -8,7 +8,6 @@
     * {
         box-sizing: border-box;
         -webkit-tap-highlight-color: transparent;
-        -webkit-touch-callout: none;
     }
     html, body {
         margin: 0;
@@ -18,8 +17,6 @@
         background: #05070f;
         overflow: hidden;
         font-family: Arial, sans-serif;
-        touch-action: none;
-        user-select: none;
         overscroll-behavior: none;
     }
 
@@ -47,6 +44,8 @@
         display: block;
         background: #0f1423;
         touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
     }
 
     #joystick {
@@ -61,6 +60,8 @@
         display: none;
         touch-action: none;
         z-index: 10;
+        user-select: none;
+        -webkit-user-select: none;
     }
     #stick {
         position: absolute;
@@ -105,6 +106,9 @@
         justify-content: center;
         z-index: 30;
         padding: 20px;
+        touch-action: auto;
+        user-select: text;
+        -webkit-user-select: text;
     }
     #startMenu h1 {
         color: #ff8c00;
@@ -131,6 +135,9 @@
         outline: none;
         text-align: center;
         margin-bottom: 16px;
+        touch-action: manipulation;
+        user-select: text;
+        -webkit-user-select: text;
     }
     #nickInput:focus {
         border-color: #ff8c00;
@@ -145,6 +152,7 @@
         color: #05070f;
         cursor: pointer;
         transition: transform 0.1s, background 0.2s;
+        touch-action: manipulation;
     }
     #playBtn:hover {
         background: #ffa333;
@@ -163,7 +171,7 @@
         <div id="startMenu">
             <h1>CUBE SURVIVOR</h1>
             <p>Введи ник и жми «Играть»</p>
-            <input id="nickInput" type="text" maxlength="14" placeholder="Твой ник..." autocomplete="off">
+            <input id="nickInput" type="text" maxlength="14" placeholder="Твой ник..." autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
             <button id="playBtn">Играть</button>
         </div>
     </div>
@@ -276,12 +284,19 @@ function startGame() {
     initAudio();
     restart();
     lastTime = performance.now();
+    nickInput.blur();
 }
 
 playBtn.addEventListener('click', startGame);
 nickInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') startGame();
 });
+
+// Принудительный фокус на тач-устройствах при касании поля
+nickInput.addEventListener('touchstart', e => {
+    // не блокируем, но даём фокус
+    setTimeout(() => nickInput.focus(), 10);
+}, { passive: true });
 
 // --- Управление ---
 const keys = {};
@@ -328,8 +343,9 @@ window.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', () => { mouseDown = false; });
 
+// Тач: если меню открыто — не перехватываем, чтобы работала клавиатура
 stage.addEventListener('touchstart', e => {
-    if (!gameStarted) return;
+    if (!gameStarted) return; // меню активно — не мешаем
     e.preventDefault();
     initAudio();
     if (!alive) { restart(); return; }
@@ -350,6 +366,7 @@ stage.addEventListener('touchmove', e => {
 }, { passive: false });
 
 stage.addEventListener('touchend', e => {
+    if (!gameStarted) return;
     e.preventDefault();
     if (e.touches.length === 0) padActive = false;
 }, { passive: false });
