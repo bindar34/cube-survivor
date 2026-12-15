@@ -28,6 +28,36 @@
         touch-action: none;
         user-select: none; -webkit-user-select: none;
     }
+    /* Тачпад (только на телефоне) */
+    #joystick {
+        position: absolute;
+        left: 18px;
+        bottom: 18px;
+        width: 130px;
+        height: 130px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.08);
+        border: 2px solid rgba(255, 255, 255, 0.28);
+        display: none;
+        touch-action: none;
+        z-index: 10;
+        user-select: none;
+        -webkit-user-select: none;
+    }
+    #stick {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: 54px;
+        height: 54px;
+        margin-left: -27px;
+        margin-top: -27px;
+        border-radius: 50%;
+        background: rgba(255, 140, 0, 0.9);
+        border: 2px solid rgba(255, 255, 255, 0.7);
+        pointer-events: none;
+        box-shadow: 0 0 10px rgba(255, 140, 0, 0.5);
+    }
     #soundBtn {
         position: absolute; right: 12px; top: 12px;
         width: 44px; height: 44px; border-radius: 50%;
@@ -94,6 +124,7 @@
 <div id="stage">
     <div id="gameWindow">
         <canvas id="game"></canvas>
+        <div id="joystick"><div id="stick"></div></div>
         <div id="soundBtn">🔊</div>
     </div>
 </div>
@@ -123,11 +154,15 @@ const nickInput = document.getElementById('nickInput');
 const nextBtn = document.getElementById('nextBtn');
 const backBtn = document.getElementById('backBtn');
 const levelsGrid = document.getElementById('levelsGrid');
+const joystick = document.getElementById('joystick');
+const stick = document.getElementById('stick');
 
 const WIDTH = 1000;
 const HEIGHT = 700;
 const MAX_LEVEL = 10;
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+
+if (isTouch) joystick.style.display = 'block';
 
 let playerName = 'Игрок';
 let unlockedLevel = 1;
@@ -135,43 +170,33 @@ let selectedLevel = 1;
 let gameStarted = false;
 let alive = true;
 let victory = false;
+
 nickInput.value = '';
 
+// НЕТ поворота на телефоне: всегда нормальная ориентация, окно по экрану
 function resize() {
     const dpr = window.devicePixelRatio || 1;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
+
+    let winW, winH;
     if (isTouch) {
-        if (vh > vw) {
-            const winW = vh, winH = vw;
-            gameWindow.style.width = winW + 'px';
-            gameWindow.style.height = winH + 'px';
-            gameWindow.style.transform = 'rotate(90deg)';
-            canvas.width = Math.floor(winW * dpr);
-            canvas.height = Math.floor(winH * dpr);
-            canvas.style.width = winW + 'px';
-            canvas.style.height = winH + 'px';
-        } else {
-            const winW = vw, winH = vh;
-            gameWindow.style.width = winW + 'px';
-            gameWindow.style.height = winH + 'px';
-            gameWindow.style.transform = 'none';
-            canvas.width = Math.floor(winW * dpr);
-            canvas.height = Math.floor(winH * dpr);
-            canvas.style.width = winW + 'px';
-            canvas.style.height = winH + 'px';
-        }
+        winW = vw;
+        winH = vh;
     } else {
-        const winW = Math.min(WIDTH, vw - 40);
-        const winH = Math.min(HEIGHT, vh - 40);
-        gameWindow.style.width = winW + 'px';
-        gameWindow.style.height = winH + 'px';
-        gameWindow.style.transform = 'none';
-        canvas.width = Math.floor(winW * dpr);
-        canvas.height = Math.floor(winH * dpr);
-        canvas.style.width = winW + 'px';
-        canvas.style.height = winH + 'px';
+        winW = Math.min(WIDTH, vw - 40);
+        winH = Math.min(HEIGHT, vh - 40);
     }
+
+    gameWindow.style.width = winW + 'px';
+    gameWindow.style.height = winH + 'px';
+    gameWindow.style.transform = 'none';
+
+    canvas.width = Math.floor(winW * dpr);
+    canvas.height = Math.floor(winH * dpr);
+    canvas.style.width = winW + 'px';
+    canvas.style.height = winH + 'px';
+
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 resize();
@@ -261,15 +286,64 @@ function startGame() {
     nickInput.blur();
 }
 
-// --- Управление ---
+// --- Джойстик ---
+let joyActive = false;
+let joyId = null;
+let joyX = 0, joyY = 0;
+
+joystick.addEventListener('touchstart', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    initAudio();
+    const t = e.changedTouches[0];
+    joyId = t.identifier;
+    joyActive = true;
+    updateJoystick(t.clientX, t.clientY);
+}, { passive: false });
+
+joystick.addEventListener('touchmove', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    for (const t of e.changedTouches) {
+        if (t.identifier === joyId) updateJoystick(t.clientX, t.clientY);
+    }
+}, { passive: false });
+
+function endJoystick(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+            joyActive = false;
+            joyId = null;
+            joyX = 0;
+            joyY = 0;
+            stick.style.transform = 'translate(0px, 0px)';
+        }
+    }
+}
+joystick.addEventListener('touchend', endJoystick, { passive: false });
+joystick.addEventListener('touchcancel', endJoystick, { passive: false });
+
+function updateJoystick(cx, cy) {
+    const rect = joystick.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    let dx = cx - centerX;
+    let dy = cy - centerY;
+    const maxR = rect.width / 2 - 12;
+    const len = Math.hypot(dx, dy);
+    if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
+    stick.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyX = dx / maxR;
+    joyY = dy / maxR;
+}
+
+// --- Управление ПК ---
 const keys = {};
 let mouseWorldX = WIDTH / 2;
 let mouseWorldY = HEIGHT / 2;
 let mouseDown = false;
-
-let padActive = false;
-let padWorldX = WIDTH / 2;
-let padWorldY = HEIGHT / 2;
 
 window.addEventListener('keydown', e => {
     if (!gameStarted) return;
@@ -305,36 +379,17 @@ window.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', () => { mouseDown = false; });
 
+// Тап по экрану (не по джойстику) — возврат в меню после конца/победы
 stage.addEventListener('touchstart', e => {
     if (!gameStarted) return;
+    if (e.target.closest('#joystick')) return;
     e.preventDefault();
-    initAudio();
     if (!alive || victory) {
         gameStarted = false;
         levelMenu.style.display = 'flex';
         buildLevelMenu();
-        return;
     }
-    const t = e.changedTouches[0];
-    const p = clientToWorld(t.clientX, t.clientY);
-    padWorldX = p.x; padWorldY = p.y;
-    padActive = true;
 }, { passive: false });
-
-stage.addEventListener('touchmove', e => {
-    if (!gameStarted) return;
-    e.preventDefault();
-    const t = e.changedTouches[0];
-    const p = clientToWorld(t.clientX, t.clientY);
-    padWorldX = p.x; padWorldY = p.y;
-}, { passive: false });
-
-stage.addEventListener('touchend', e => {
-    if (!gameStarted) return;
-    e.preventDefault();
-    if (e.touches.length === 0) padActive = false;
-}, { passive: false });
-stage.addEventListener('touchcancel', () => { padActive = false; });
 
 // --- Темы ---
 const THEMES = [
@@ -457,15 +512,10 @@ function update(dt) {
         if (dist > 5) { dx = ddx / dist; dy = ddy / dist; }
     }
 
-    if (isTouch && padActive) {
-        const ddx = shortestDelta(padWorldX - player.x, WIDTH);
-        const ddy = shortestDelta(padWorldY - player.y, HEIGHT);
-        const dist = Math.hypot(ddx, ddy);
-        if (dist > 10) {
-            const speedFactor = Math.min(1, dist / 120);
-            dx = (ddx / dist) * speedFactor;
-            dy = (ddy / dist) * speedFactor;
-        }
+    // Джойстик на телефоне
+    if (isTouch && joyActive) {
+        dx += joyX;
+        dy += joyY;
     }
 
     if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
@@ -674,26 +724,26 @@ function draw() {
 
     ctx.restore();
 
-    // --- HUD (в реальных пикселях экрана, не зависит от масштаба) ---
+    // --- HUD (в реальных пикселях экрана) ---
     const pad = 14;
+    const barW = Math.min(220, cw * 0.4);
 
-    // HP-бар сверху слева
-    const barW = Math.min(220, cw * 0.35);
+    // HP-бар
     ctx.fillStyle = '#3c3c3c';
     ctx.fillRect(pad, pad, barW, 16);
     const hpRatio = Math.max(player.hp, 0) / player.maxHp;
     ctx.fillStyle = RED;
     ctx.fillRect(pad, pad, barW * hpRatio, 16);
 
-    // Очки под HP
+    // Очки
     ctx.fillStyle = WHITE;
     ctx.font = 'bold 18px Arial';
     ctx.textAlign = 'left';
-    ctx.fillText(`Очки: ${score}`, pad, pad + 42);
+    ctx.fillText(`Очки: ${score}`, pad, pad + 40);
 
-    // Уровень и тема — сверху справа, НО ниже кнопки звука (кнопка ~44px + отступ)
+    // Уровень и тема — ниже кнопки звука (кнопка занимает верхние правые 44+12px)
     ctx.textAlign = 'right';
-    ctx.font = 'bold 18px Arial';
+    ctx.font = 'bold 17px Arial';
     ctx.fillStyle = WHITE;
     ctx.fillText(`Уровень ${selectedLevel}`, cw - pad, 76);
 
@@ -701,14 +751,14 @@ function draw() {
     ctx.fillStyle = '#8aa0c8';
     ctx.fillText(THEMES[(selectedLevel - 1) % THEMES.length].name, cw - pad, 96);
 
-    // Таймер до победы — сверху по центру, с отступом
+    // Таймер до победы — сверху по центру
     const remaining = Math.max(0, targetTime - levelTime);
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px Arial';
     ctx.fillStyle = WHITE;
     ctx.fillText(`До победы: ${Math.ceil(remaining)}`, cw / 2, 28);
 
-    // Полоса HP босса — под таймером
+    // Полоса босса
     if (boss) {
         const bw = Math.min(420, cw * 0.55);
         const bh = 16;
@@ -723,7 +773,6 @@ function draw() {
         ctx.fillText('БОСС', cw / 2, by - 4);
     }
 
-    // Экран конца/победы
     if (!alive) {
         ctx.textAlign = 'center';
         ctx.fillStyle = RED;
