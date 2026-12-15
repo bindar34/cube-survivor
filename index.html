@@ -31,7 +31,7 @@
     #joystick {
         position: absolute;
         left: 18px; bottom: 18px;
-        width: 130px; height: 130px;
+        width: 120px; height: 120px;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.08);
         border: 2px solid rgba(255, 255, 255, 0.28);
@@ -42,8 +42,8 @@
     }
     #stick {
         position: absolute; left: 50%; top: 50%;
-        width: 54px; height: 54px;
-        margin-left: -27px; margin-top: -27px;
+        width: 50px; height: 50px;
+        margin-left: -25px; margin-top: -25px;
         border-radius: 50%;
         background: rgba(255, 140, 0, 0.9);
         border: 2px solid rgba(255, 255, 255, 0.7);
@@ -149,8 +149,12 @@ const levelsGrid = document.getElementById('levelsGrid');
 const joystick = document.getElementById('joystick');
 const stick = document.getElementById('stick');
 
+// Логические размеры мира (на ПК 1000x700, на телефоне подгоняем пропорции)
 const WIDTH = 1000;
 const HEIGHT = 700;
+let worldW = WIDTH;
+let worldH = HEIGHT;
+
 const MAX_LEVEL = 10;
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 
@@ -166,8 +170,6 @@ let victory = false;
 nickInput.value = '';
 
 let viewScale = 1;
-let offsetX = 0;
-let offsetY = 0;
 
 function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -192,9 +194,19 @@ function resize() {
     canvas.style.width = winW + 'px';
     canvas.style.height = winH + 'px';
 
-    viewScale = Math.min(winW / WIDTH, winH / HEIGHT);
-    offsetX = (winW - WIDTH * viewScale) / 2;
-    offsetY = (winH - HEIGHT * viewScale) / 2;
+    // На телефоне растягиваем логический мир под пропорции экрана,
+    // чтобы не было чёрных полос сверху/снизу
+    if (isTouch) {
+        const aspect = winW / winH;
+        // Базовая высота 1000, ширина подстраивается под аспект
+        worldH = 1000;
+        worldW = 1000 * aspect;
+        viewScale = winH / worldH;
+    } else {
+        worldW = WIDTH;
+        worldH = HEIGHT;
+        viewScale = Math.min(winW / WIDTH, winH / HEIGHT);
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -370,12 +382,9 @@ window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
 function clientToWorld(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    const x = (clientX - rect.left) * (canvas.width / rect.width) / (window.devicePixelRatio || 1);
-    const y = (clientY - rect.top) * (canvas.height / rect.height) / (window.devicePixelRatio || 1);
-    return {
-        x: (x - offsetX) / viewScale,
-        y: (y - offsetY) / viewScale
-    };
+    const x = (clientX - rect.left) / rect.width * worldW;
+    const y = (clientY - rect.top) / rect.height * worldH;
+    return { x, y };
 }
 window.addEventListener('mousemove', e => {
     if (!gameStarted) return;
@@ -437,7 +446,7 @@ let bullets = [];
 
 let coins = [];
 function spawnCoin() {
-    coins.push({ x: 50 + Math.random() * (WIDTH - 100), y: 50 + Math.random() * (HEIGHT - 100) });
+    coins.push({ x: 50 + Math.random() * (worldW - 100), y: 50 + Math.random() * (worldH - 100) });
 }
 
 let enemies = [];
@@ -452,7 +461,7 @@ function initLevel(lvl) {
     const theme = THEMES[(lvl - 1) % THEMES.length];
     bgColor = theme.bg; grassColor = theme.grass; enemyColor = theme.enemy;
 
-    player = { x: WIDTH / 2, y: HEIGHT / 2, speed: 320, hp: 100, maxHp: 100 };
+    player = { x: worldW / 2, y: worldH / 2, speed: 320, hp: 100, maxHp: 100 };
     bullets = []; particles = []; enemies = []; boss = null; coins = [];
     for (let i = 0; i < 10; i++) spawnCoin();
     enemyTimer = 0; levelTime = 0; score = 0;
@@ -469,14 +478,13 @@ function spawnParticles(x, y, color, count = 8) {
     }
 }
 
-// Враги спавнятся СРАЗУ ВНУТРИ ПОЛЯ у края — без торчащих полосок снаружи
 function spawnEnemy(lvl) {
     const side = Math.floor(Math.random() * 4);
     let x, y;
-    if (side === 0) { x = 20 + Math.random() * (WIDTH - 40); y = 20; }
-    else if (side === 1) { x = 20 + Math.random() * (WIDTH - 40); y = HEIGHT - 60; }
-    else if (side === 2) { x = 20; y = 20 + Math.random() * (HEIGHT - 80); }
-    else { x = WIDTH - 20; y = 20 + Math.random() * (HEIGHT - 80); }
+    if (side === 0) { x = 20 + Math.random() * (worldW - 40); y = 20; }
+    else if (side === 1) { x = 20 + Math.random() * (worldW - 40); y = worldH - 60; }
+    else if (side === 2) { x = 20; y = 20 + Math.random() * (worldH - 80); }
+    else { x = worldW - 20; y = 20 + Math.random() * (worldH - 80); }
     const speed = 80 + lvl * 12 + Math.random() * 50;
     const hp = 40 + lvl * 15;
     const dmg = 8 + Math.floor(lvl / 2);
@@ -484,7 +492,7 @@ function spawnEnemy(lvl) {
 }
 
 function spawnBoss(lvl) {
-    const x = WIDTH / 2;
+    const x = worldW / 2;
     const y = 90;
     const hp = 400 + lvl * 80;
     boss = { x, y, speed: 50 + lvl * 5, hp, maxHp: hp, dmg: 20, size: 70 };
@@ -516,8 +524,8 @@ function update(dt) {
     if (keys['d'] || keys['в'] || keys['arrowright']) dx += 1;
 
     if (mouseDown) {
-        const ddx = shortestDelta(mouseWorldX - player.x, WIDTH);
-        const ddy = shortestDelta(mouseWorldY - player.y, HEIGHT);
+        const ddx = shortestDelta(mouseWorldX - player.x, worldW);
+        const ddy = shortestDelta(mouseWorldY - player.y, worldH);
         const dist = Math.hypot(ddx, ddy);
         if (dist > 5) { dx = ddx / dist; dy = ddy / dist; }
     }
@@ -534,8 +542,8 @@ function update(dt) {
         player.y += dy * player.speed * dt;
     }
 
-    player.x = wrap(player.x, WIDTH);
-    player.y = wrap(player.y, HEIGHT);
+    player.x = wrap(player.x, worldW);
+    player.y = wrap(player.y, worldH);
 
     const isBossLevel = lvl % 5 === 0;
     if (isBossLevel && !bossSpawned && levelTime >= targetTime - 8) {
@@ -547,14 +555,14 @@ function update(dt) {
     if (shootTimer <= 0) {
         let target = null;
         if (boss) {
-            const ddx = shortestDelta(boss.x - player.x, WIDTH);
-            const ddy = shortestDelta(boss.y - player.y, HEIGHT);
+            const ddx = shortestDelta(boss.x - player.x, worldW);
+            const ddy = shortestDelta(boss.y - player.y, worldH);
             target = { ddx, ddy };
         } else if (enemies.length > 0) {
             let nearestDist = Infinity;
             for (const e of enemies) {
-                const ddx = shortestDelta(e.x - player.x, WIDTH);
-                const ddy = shortestDelta(e.y - player.y, HEIGHT);
+                const ddx = shortestDelta(e.x - player.x, worldW);
+                const ddy = shortestDelta(e.y - player.y, worldH);
                 const d = Math.hypot(ddx, ddy);
                 if (d < nearestDist) { nearestDist = d; target = { ddx, ddy }; }
             }
@@ -570,12 +578,12 @@ function update(dt) {
     for (let i = bullets.length - 1; i >= 0; i--) {
         const b = bullets[i];
         b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
-        b.x = wrap(b.x, WIDTH); b.y = wrap(b.y, HEIGHT);
+        b.x = wrap(b.x, worldW); b.y = wrap(b.y, worldH);
         if (b.life <= 0) { bullets.splice(i, 1); continue; }
         let hit = false;
         if (boss) {
-            const ddx = shortestDelta(b.x - boss.x, WIDTH);
-            const ddy = shortestDelta(b.y - boss.y, HEIGHT);
+            const ddx = shortestDelta(b.x - boss.x, worldW);
+            const ddy = shortestDelta(b.y - boss.y, worldH);
             if (Math.hypot(ddx, ddy) < 45) {
                 boss.hp -= BULLET_DAMAGE;
                 spawnParticles(b.x, b.y, enemyColor, 6);
@@ -589,8 +597,8 @@ function update(dt) {
         if (hit) continue;
         for (let j = enemies.length - 1; j >= 0; j--) {
             const e = enemies[j];
-            const ddx = shortestDelta(b.x - e.x, WIDTH);
-            const ddy = shortestDelta(b.y - e.y, HEIGHT);
+            const ddx = shortestDelta(b.x - e.x, worldW);
+            const ddy = shortestDelta(b.y - e.y, worldH);
             if (Math.hypot(ddx, ddy) < 20) {
                 e.hp -= BULLET_DAMAGE;
                 spawnParticles(b.x, b.y, enemyColor, 4);
@@ -606,8 +614,8 @@ function update(dt) {
 
     for (let i = coins.length - 1; i >= 0; i--) {
         const c = coins[i];
-        const ddx = shortestDelta(player.x - c.x, WIDTH);
-        const ddy = shortestDelta(player.y - c.y, HEIGHT);
+        const ddx = shortestDelta(player.x - c.x, worldW);
+        const ddy = shortestDelta(player.y - c.y, worldH);
         if (Math.hypot(ddx, ddy) < 30) {
             coins.splice(i, 1); score++;
             player.hp = Math.min(player.hp + 5, player.maxHp);
@@ -624,14 +632,14 @@ function update(dt) {
 
     for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
-        const ddx = shortestDelta(player.x - e.x, WIDTH);
-        const ddy = shortestDelta(player.y - e.y, HEIGHT);
+        const ddx = shortestDelta(player.x - e.x, worldW);
+        const ddy = shortestDelta(player.y - e.y, worldH);
         const dist = Math.hypot(ddx, ddy);
         if (dist > 0) {
             e.x += (ddx / dist) * e.speed * dt;
             e.y += (ddy / dist) * e.speed * dt;
         }
-        e.x = wrap(e.x, WIDTH); e.y = wrap(e.y, HEIGHT);
+        e.x = wrap(e.x, worldW); e.y = wrap(e.y, worldH);
         if (dist < 30) {
             player.hp -= e.dmg; enemies.splice(i, 1);
             spawnParticles(player.x, player.y, RED, 8); sfxHurt();
@@ -640,14 +648,14 @@ function update(dt) {
     }
 
     if (boss) {
-        const ddx = shortestDelta(player.x - boss.x, WIDTH);
-        const ddy = shortestDelta(player.y - boss.y, HEIGHT);
+        const ddx = shortestDelta(player.x - boss.x, worldW);
+        const ddy = shortestDelta(player.y - boss.y, worldH);
         const dist = Math.hypot(ddx, ddy);
         if (dist > 0) {
             boss.x += (ddx / dist) * boss.speed * dt;
             boss.y += (ddy / dist) * boss.speed * dt;
         }
-        boss.x = wrap(boss.x, WIDTH); boss.y = wrap(boss.y, HEIGHT);
+        boss.x = wrap(boss.x, worldW); boss.y = wrap(boss.y, worldH);
         if (dist < 45) {
             player.hp -= boss.dmg;
             spawnParticles(player.x, player.y, RED, 12); sfxHurt();
@@ -667,21 +675,6 @@ function update(dt) {
     }
 }
 
-function drawWrapped(x, y, margin, fn) {
-    const offsetsX = [0];
-    const offsetsY = [0];
-    if (x < margin) offsetsX.push(WIDTH);
-    if (x > WIDTH - margin) offsetsX.push(-WIDTH);
-    if (y < margin) offsetsY.push(HEIGHT);
-    if (y > HEIGHT - margin) offsetsY.push(-HEIGHT);
-
-    for (const ox of offsetsX) {
-        for (const oy of offsetsY) {
-            fn(x + ox, y + oy);
-        }
-    }
-}
-
 function draw() {
     const dpr = window.devicePixelRatio || 1;
     const cw = canvas.width / dpr;
@@ -689,98 +682,88 @@ function draw() {
 
     // --- Игровой мир ---
     ctx.save();
-    ctx.translate(offsetX, offsetY);
-    ctx.scale(viewScale, viewScale);
+    ctx.scale(cw / worldW, ch / worldH);
 
-    // Жёстко обрезаем всё за пределами мира — никаких полосок по краям
     ctx.beginPath();
-    ctx.rect(0, 0, WIDTH, HEIGHT);
+    ctx.rect(0, 0, worldW, worldH);
     ctx.clip();
 
-    ctx.fillStyle = bgColor; ctx.fillRect(0, 0, WIDTH, HEIGHT);
-    ctx.fillStyle = grassColor; ctx.fillRect(0, HEIGHT - 40, WIDTH, 40);
+    ctx.fillStyle = bgColor; ctx.fillRect(0, 0, worldW, worldH);
+    // Земля прибита к самому низу экрана
+    ctx.fillStyle = grassColor; ctx.fillRect(0, worldH - 40, worldW, 40);
 
     for (const c of coins) {
-        drawWrapped(c.x, c.y, 20, (dx, dy) => {
-            ctx.beginPath(); ctx.fillStyle = COIN_COLOR;
-            ctx.arc(dx, dy, 10, 0, Math.PI * 2); ctx.fill();
-        });
+        ctx.beginPath(); ctx.fillStyle = COIN_COLOR;
+        ctx.arc(c.x, c.y, 10, 0, Math.PI * 2); ctx.fill();
     }
 
     for (const e of enemies) {
-        drawWrapped(e.x, e.y, 30, (ex, ey) => {
-            ctx.fillStyle = enemyColor;
-            ctx.fillRect(ex - 15, ey - 15, 30, 30);
-            const ratio = Math.max(e.hp, 0) / e.maxHp;
-            ctx.fillStyle = '#500000'; ctx.fillRect(ex - 15, ey - 25, 30, 4);
-            ctx.fillStyle = '#ff3c3c'; ctx.fillRect(ex - 15, ey - 25, 30 * ratio, 4);
-        });
+        ctx.fillStyle = enemyColor;
+        ctx.fillRect(e.x - 15, e.y - 15, 30, 30);
+        const ratio = Math.max(e.hp, 0) / e.maxHp;
+        ctx.fillStyle = '#500000'; ctx.fillRect(e.x - 15, e.y - 25, 30, 4);
+        ctx.fillStyle = '#ff3c3c'; ctx.fillRect(e.x - 15, e.y - 25, 30 * ratio, 4);
     }
 
     if (boss) {
-        drawWrapped(boss.x, boss.y, 50, (bx, by) => {
-            ctx.fillStyle = '#ff2020';
-            ctx.fillRect(bx - 35, by - 35, 70, 70);
-            ctx.strokeStyle = '#ffff00'; ctx.lineWidth = 4;
-            ctx.strokeRect(bx - 35, by - 35, 70, 70);
-            ctx.fillStyle = '#000';
-            ctx.beginPath();
-            ctx.arc(bx - 12, by - 8, 8, 0, Math.PI * 2);
-            ctx.arc(bx + 12, by - 8, 8, 0, Math.PI * 2);
-            ctx.fill();
-        });
+        ctx.fillStyle = '#ff2020';
+        ctx.fillRect(boss.x - 35, boss.y - 35, 70, 70);
+        ctx.strokeStyle = '#ffff00'; ctx.lineWidth = 4;
+        ctx.strokeRect(boss.x - 35, boss.y - 35, 70, 70);
+        ctx.fillStyle = '#000';
+        ctx.beginPath();
+        ctx.arc(boss.x - 12, boss.y - 8, 8, 0, Math.PI * 2);
+        ctx.arc(boss.x + 12, boss.y - 8, 8, 0, Math.PI * 2);
+        ctx.fill();
     }
 
     for (const b of bullets) {
-        drawWrapped(b.x, b.y, 10, (bx, by) => {
-            ctx.beginPath(); ctx.fillStyle = BULLET_COLOR;
-            ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill();
-        });
+        ctx.beginPath(); ctx.fillStyle = BULLET_COLOR;
+        ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
     }
 
     if (alive) {
-        drawWrapped(player.x, player.y, 30, (px, py) => {
-            ctx.fillStyle = PLAYER_COLOR;
-            ctx.fillRect(px - 15, py - 15, 30, 30);
-            ctx.beginPath(); ctx.fillStyle = WHITE;
-            ctx.arc(px - 5, py - 5, 4, 0, Math.PI * 2);
-            ctx.arc(px + 5, py - 5, 4, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath(); ctx.fillStyle = '#000';
-            ctx.arc(px - 5, py - 5, 2, 0, Math.PI * 2);
-            ctx.arc(px + 5, py - 5, 2, 0, Math.PI * 2);
-            ctx.fill();
+        ctx.fillStyle = PLAYER_COLOR;
+        ctx.fillRect(player.x - 15, player.y - 15, 30, 30);
+        ctx.beginPath(); ctx.fillStyle = WHITE;
+        ctx.arc(player.x - 5, player.y - 5, 4, 0, Math.PI * 2);
+        ctx.arc(player.x + 5, player.y - 5, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath(); ctx.fillStyle = '#000';
+        ctx.arc(player.x - 5, player.y - 5, 2, 0, Math.PI * 2);
+        ctx.arc(player.x + 5, player.y - 5, 2, 0, Math.PI * 2);
+        ctx.fill();
 
-            ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
-            ctx.fillStyle = '#00000088'; ctx.fillText(playerName, px + 1, py - 21);
-            ctx.fillStyle = '#ffffff'; ctx.fillText(playerName, px, py - 22);
-        });
+        ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#00000088'; ctx.fillText(playerName, player.x + 1, player.y - 21);
+        ctx.fillStyle = '#ffffff'; ctx.fillText(playerName, player.x, player.y - 22);
     }
 
     for (const p of particles) {
-        drawWrapped(p.x, p.y, 10, (px, py) => {
-            ctx.beginPath(); ctx.fillStyle = p.color;
-            ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
-        });
+        ctx.beginPath(); ctx.fillStyle = p.color;
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
     }
 
     ctx.restore();
 
-    // --- HUD ---
+    // --- HUD (в реальных пикселях экрана, без наложений) ---
     const pad = 14;
-    const barW = Math.min(220, cw * 0.4);
+    const barW = Math.min(180, cw * 0.35);
 
+    // HP-бар слева сверху
     ctx.fillStyle = '#3c3c3c';
     ctx.fillRect(pad, pad, barW, 16);
     const hpRatio = Math.max(player.hp, 0) / player.maxHp;
     ctx.fillStyle = RED;
     ctx.fillRect(pad, pad, barW * hpRatio, 16);
 
+    // Очки под HP
     ctx.fillStyle = WHITE;
     ctx.font = 'bold 18px Arial';
     ctx.textAlign = 'left';
     ctx.fillText(`Очки: ${score}`, pad, pad + 40);
 
+    // Уровень и тема справа, строго под кнопкой звука (кнопка ~44px + 12)
     ctx.textAlign = 'right';
     ctx.font = 'bold 17px Arial';
     ctx.fillStyle = WHITE;
@@ -790,6 +773,7 @@ function draw() {
     ctx.fillStyle = '#8aa0c8';
     ctx.fillText(THEMES[(selectedLevel - 1) % THEMES.length].name, cw - pad, 96);
 
+    // Таймер по центру сверху (не наезжает на HP, т.к. HP только 180px слева)
     const remaining = Math.max(0, targetTime - levelTime);
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px Arial';
@@ -800,7 +784,7 @@ function draw() {
         const bw = Math.min(420, cw * 0.55);
         const bh = 16;
         const bx = (cw - bw) / 2;
-        const by = 40;
+        const by = 44;
         const ratio = Math.max(boss.hp, 0) / boss.maxHp;
         ctx.fillStyle = '#500000'; ctx.fillRect(bx, by, bw, bh);
         ctx.fillStyle = '#ff2020'; ctx.fillRect(bx, by, bw * ratio, bh);
