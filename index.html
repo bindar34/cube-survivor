@@ -48,46 +48,17 @@
         -webkit-user-select: none;
     }
 
-    #joystick {
-        position: absolute;
-        left: 24px;
-        bottom: 24px;
-        width: 140px;
-        height: 140px;
-        border-radius: 50%;
-        background: rgba(255, 255, 255, 0.08);
-        border: 2px solid rgba(255, 255, 255, 0.3);
-        display: none;
-        touch-action: none;
-        z-index: 10;
-        user-select: none;
-        -webkit-user-select: none;
-    }
-    #stick {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 60px;
-        height: 60px;
-        margin-left: -30px;
-        margin-top: -30px;
-        border-radius: 50%;
-        background: rgba(255, 140, 0, 0.9);
-        border: 2px solid rgba(255, 255, 255, 0.7);
-        pointer-events: none;
-        box-shadow: 0 0 12px rgba(255, 140, 0, 0.6);
-    }
     #soundBtn {
         position: absolute;
         right: 14px;
         top: 14px;
-        width: 44px;
-        height: 44px;
+        width: 48px;
+        height: 48px;
         border-radius: 50%;
-        background: rgba(255, 255, 255, 0.12);
-        border: 2px solid rgba(255, 255, 255, 0.3);
+        background: rgba(255, 255, 255, 0.15);
+        border: 2px solid rgba(255, 255, 255, 0.4);
         color: #fff;
-        font-size: 20px;
+        font-size: 22px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -199,7 +170,6 @@
 <div id="stage">
     <div id="gameWindow">
         <canvas id="game"></canvas>
-        <div id="joystick"><div id="stick"></div></div>
         <div id="soundBtn">🔊</div>
     </div>
 </div>
@@ -231,24 +201,23 @@ const nickInput = document.getElementById('nickInput');
 const nextBtn = document.getElementById('nextBtn');
 const backBtn = document.getElementById('backBtn');
 const levelsGrid = document.getElementById('levelsGrid');
-const joystick = document.getElementById('joystick');
-const stick = document.getElementById('stick');
 
 const WIDTH = 1000;
 const HEIGHT = 700;
 
 const MAX_LEVEL = 10;
 const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
-if (isTouch) joystick.style.display = 'block';
 
-let playerName = localStorage.getItem('cube_name') || 'Игрок';
-let unlockedLevel = parseInt(localStorage.getItem('cube_unlocked') || '1');
+// Без сохранения прогресса: при каждом заходе всё с нуля
+let playerName = 'Игрок';
+let unlockedLevel = 1;
 let selectedLevel = 1;
 let gameStarted = false;
 let alive = true;
 let victory = false;
 
-nickInput.value = playerName === 'Игрок' ? '' : playerName;
+// Поле ника всегда пустое при запуске
+nickInput.value = '';
 
 function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -294,7 +263,9 @@ window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 // --- Звук ---
 let audioCtx = null;
 let soundEnabled = true;
+
 function initAudio() {
+    if (!soundEnabled) return;
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') audioCtx.resume();
 }
@@ -313,22 +284,27 @@ function playTone(freq, dur, type = 'square', vol = 0.15) {
     osc.stop(audioCtx.currentTime + dur);
 }
 function sfxShoot() { playTone(660, 0.06, 'square', 0.08); }
-function sfxCoin()  { playTone(880, 0.08, 'triangle', 0.12); setTimeout(() => playTone(1320, 0.1, 'triangle', 0.1), 60); }
+function sfxCoin()  { playTone(880, 0.08, 'triangle', 0.12); setTimeout(() => { if (soundEnabled) playTone(1320, 0.1, 'triangle', 0.1); }, 60); }
 function sfxHurt()  { playTone(180, 0.2, 'sawtooth', 0.15); }
-function sfxKill()  { playTone(300, 0.15, 'sawtooth', 0.12); playTone(150, 0.25, 'sawtooth', 0.1); }
-function sfxDeath() { playTone(200, 0.5, 'sawtooth', 0.2); setTimeout(() => playTone(100, 0.8, 'sawtooth', 0.2), 150); }
-function sfxWin()   { playTone(523, 0.12, 'triangle', 0.15); setTimeout(() => playTone(659, 0.12, 'triangle', 0.15), 120); setTimeout(() => playTone(784, 0.25, 'triangle', 0.15), 240); }
+function sfxKill()  { playTone(300, 0.15, 'sawtooth', 0.12); if (soundEnabled) playTone(150, 0.25, 'sawtooth', 0.1); }
+function sfxDeath() { playTone(200, 0.5, 'sawtooth', 0.2); setTimeout(() => { if (soundEnabled) playTone(100, 0.8, 'sawtooth', 0.2); }, 150); }
+function sfxWin()   { playTone(523, 0.12, 'triangle', 0.15); setTimeout(() => { if (soundEnabled) playTone(659, 0.12, 'triangle', 0.15); }, 120); setTimeout(() => { if (soundEnabled) playTone(784, 0.25, 'triangle', 0.15); }, 240); }
 
-document.getElementById('soundBtn').addEventListener('click', () => {
+document.getElementById('soundBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
     soundEnabled = !soundEnabled;
     document.getElementById('soundBtn').textContent = soundEnabled ? '🔊' : '🔇';
+    if (!soundEnabled && audioCtx) {
+        audioCtx.suspend();
+    } else if (soundEnabled && audioCtx) {
+        audioCtx.resume();
+    }
 });
 
 // --- Меню ---
 nextBtn.addEventListener('click', () => {
     const name = nickInput.value.trim();
     playerName = name.length > 0 ? name : 'Игрок';
-    localStorage.setItem('cube_name', playerName);
     startMenu.style.display = 'none';
     levelMenu.style.display = 'flex';
     buildLevelMenu();
@@ -379,61 +355,15 @@ function startGame() {
     nickInput.blur();
 }
 
-// --- Джойстик ---
-let joyActive = false;
-let joyId = null;
-let joyX = 0, joyY = 0;
-
-joystick.addEventListener('touchstart', e => {
-    e.preventDefault();
-    initAudio();
-    const t = e.changedTouches[0];
-    joyId = t.identifier;
-    joyActive = true;
-    updateJoystick(t.clientX, t.clientY);
-}, { passive: false });
-
-joystick.addEventListener('touchmove', e => {
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-        if (t.identifier === joyId) updateJoystick(t.clientX, t.clientY);
-    }
-}, { passive: false });
-
-function endJoystick(e) {
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-        if (t.identifier === joyId) {
-            joyActive = false;
-            joyId = null;
-            joyX = 0;
-            joyY = 0;
-            stick.style.transform = 'translate(0px, 0px)';
-        }
-    }
-}
-joystick.addEventListener('touchend', endJoystick, { passive: false });
-joystick.addEventListener('touchcancel', endJoystick, { passive: false });
-
-function updateJoystick(cx, cy) {
-    const rect = joystick.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    let dx = cx - centerX;
-    let dy = cy - centerY;
-    const maxR = rect.width / 2 - 12;
-    const len = Math.hypot(dx, dy);
-    if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
-    stick.style.transform = `translate(${dx}px, ${dy}px)`;
-    joyX = dx / maxR;
-    joyY = dy / maxR;
-}
-
-// --- Управление клавиатурой/мышью на ПК ---
+// --- Управление ---
 const keys = {};
 let mouseWorldX = WIDTH / 2;
 let mouseWorldY = HEIGHT / 2;
 let mouseDown = false;
+
+let padActive = false;
+let padWorldX = WIDTH / 2;
+let padWorldY = HEIGHT / 2;
 
 window.addEventListener('keydown', e => {
     if (!gameStarted) return;
@@ -470,16 +400,39 @@ window.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', () => { mouseDown = false; });
 
-// Тап по экрану после смерти/победы (на телефоне) — вернуться в меню
+// Тач по всему экрану: водишь пальцем — цель смещается
 stage.addEventListener('touchstart', e => {
     if (!gameStarted) return;
+    e.preventDefault();
+    initAudio();
     if (!alive || victory) {
-        e.preventDefault();
         gameStarted = false;
         levelMenu.style.display = 'flex';
         buildLevelMenu();
+        return;
     }
+    const t = e.changedTouches[0];
+    const p = clientToWorld(t.clientX, t.clientY);
+    padWorldX = p.x;
+    padWorldY = p.y;
+    padActive = true;
 }, { passive: false });
+
+stage.addEventListener('touchmove', e => {
+    if (!gameStarted) return;
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    const p = clientToWorld(t.clientX, t.clientY);
+    padWorldX = p.x;
+    padWorldY = p.y;
+}, { passive: false });
+
+stage.addEventListener('touchend', e => {
+    if (!gameStarted) return;
+    e.preventDefault();
+    if (e.touches.length === 0) padActive = false;
+}, { passive: false });
+stage.addEventListener('touchcancel', () => { padActive = false; });
 
 // --- Темы уровней ---
 const THEMES = [
@@ -615,10 +568,11 @@ function update(dt) {
         if (dist > 5) { dx = ddx / dist; dy = ddy / dist; }
     }
 
-    // Джойстик на телефоне
-    if (isTouch && joyActive) {
-        dx += joyX;
-        dy += joyY;
+    if (isTouch && padActive) {
+        const ddx = shortestDelta(padWorldX - player.x, WIDTH);
+        const ddy = shortestDelta(padWorldY - player.y, HEIGHT);
+        const dist = Math.hypot(ddx, ddy);
+        if (dist > 5) { dx = ddx / dist; dy = ddy / dist; }
     }
 
     if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
@@ -631,7 +585,6 @@ function update(dt) {
     player.x = wrap(player.x, WIDTH);
     player.y = wrap(player.y, HEIGHT);
 
-    // Босс
     const isBossLevel = lvl % 5 === 0;
     if (isBossLevel && !bossSpawned && levelTime >= targetTime - 8) {
         bossSpawned = true;
@@ -672,7 +625,6 @@ function update(dt) {
         if (b.life <= 0) { bullets.splice(i, 1); continue; }
 
         let hit = false;
-
         if (boss) {
             const ddx = shortestDelta(b.x - boss.x, WIDTH);
             const ddy = shortestDelta(b.y - boss.y, HEIGHT);
@@ -725,7 +677,6 @@ function update(dt) {
         }
     }
 
-    // Спавн врагов
     const interval = Math.max(0.35, 1.2 - lvl * 0.06);
     enemyTimer += dt;
     if (enemyTimer >= interval) {
@@ -734,7 +685,6 @@ function update(dt) {
         if (lvl >= 4) spawnEnemy(lvl);
     }
 
-    // Враги
     for (let i = enemies.length - 1; i >= 0; i--) {
         const e = enemies[i];
         const ddx = shortestDelta(player.x - e.x, WIDTH);
@@ -759,7 +709,6 @@ function update(dt) {
         }
     }
 
-    // Босс
     if (boss) {
         const ddx = shortestDelta(player.x - boss.x, WIDTH);
         const ddy = shortestDelta(player.y - boss.y, HEIGHT);
@@ -782,20 +731,17 @@ function update(dt) {
         }
     }
 
-    // Частицы
     for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
         if (p.life <= 0) particles.splice(i, 1);
     }
 
-    // Победа
     if (levelTime >= targetTime && (!isBossLevel || boss === null)) {
         victory = true;
         sfxWin();
         if (selectedLevel < MAX_LEVEL && selectedLevel === unlockedLevel) {
             unlockedLevel = selectedLevel + 1;
-            localStorage.setItem('cube_unlocked', unlockedLevel);
         }
     }
 }
@@ -908,39 +854,42 @@ function draw() {
     ctx.fillRect(20, 20, 200 * hpRatio, 20);
 
     ctx.fillStyle = WHITE;
-    ctx.font = '26px Arial';
+    ctx.font = '24px Arial';
     ctx.textAlign = 'left';
     ctx.fillText(`Очки: ${score}`, 20, 70);
 
+    // Уровень и тема — ниже кнопки звука (звук сверху в углу)
     ctx.textAlign = 'right';
-    ctx.fillText(`Уровень ${selectedLevel}`, WIDTH - 20, 40);
+    ctx.font = '22px Arial';
+    ctx.fillStyle = WHITE;
+    ctx.fillText(`Уровень ${selectedLevel}`, WIDTH - 20, 110);
 
     const remaining = Math.max(0, targetTime - levelTime);
     ctx.textAlign = 'center';
-    ctx.font = 'bold 24px Arial';
+    ctx.font = 'bold 22px Arial';
     ctx.fillStyle = WHITE;
-    ctx.fillText(`До победы: ${Math.ceil(remaining)}`, WIDTH / 2, 70);
+    ctx.fillText(`До победы: ${Math.ceil(remaining)}`, WIDTH / 2, 60);
 
     ctx.font = '14px Arial';
     ctx.fillStyle = '#8aa0c8';
-    ctx.fillText(THEMES[(selectedLevel - 1) % THEMES.length].name, WIDTH / 2, 92);
+    ctx.fillText(THEMES[(selectedLevel - 1) % THEMES.length].name, WIDTH / 2, 82);
 
     if (!alive) {
         ctx.textAlign = 'center';
         ctx.fillStyle = RED;
-        ctx.font = '48px Arial';
+        ctx.font = '36px Arial';
         ctx.fillText('ИГРА ОКОНЧЕНА', WIDTH / 2, HEIGHT / 2 - 20);
         ctx.fillStyle = WHITE;
-        ctx.font = '26px Arial';
-        ctx.fillText('Нажми R / коснись экрана', WIDTH / 2, HEIGHT / 2 + 40);
+        ctx.font = '20px Arial';
+        ctx.fillText('Нажми R / коснись экрана', WIDTH / 2, HEIGHT / 2 + 30);
     } else if (victory) {
         ctx.textAlign = 'center';
         ctx.fillStyle = '#40ff80';
-        ctx.font = '48px Arial';
+        ctx.font = '36px Arial';
         ctx.fillText('УРОВЕНЬ ПРОЙДЕН!', WIDTH / 2, HEIGHT / 2 - 20);
         ctx.fillStyle = WHITE;
-        ctx.font = '26px Arial';
-        ctx.fillText('Нажми R / коснись экрана', WIDTH / 2, HEIGHT / 2 + 40);
+        ctx.font = '20px Arial';
+        ctx.fillText('Нажми R / коснись экрана', WIDTH / 2, HEIGHT / 2 + 30);
     }
 
     ctx.restore();
