@@ -28,30 +28,22 @@
         touch-action: none;
         user-select: none; -webkit-user-select: none;
     }
-    /* Тачпад (только на телефоне) */
     #joystick {
         position: absolute;
-        left: 18px;
-        bottom: 18px;
-        width: 130px;
-        height: 130px;
+        left: 18px; bottom: 18px;
+        width: 130px; height: 130px;
         border-radius: 50%;
         background: rgba(255, 255, 255, 0.08);
         border: 2px solid rgba(255, 255, 255, 0.28);
         display: none;
         touch-action: none;
         z-index: 10;
-        user-select: none;
-        -webkit-user-select: none;
+        user-select: none; -webkit-user-select: none;
     }
     #stick {
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        width: 54px;
-        height: 54px;
-        margin-left: -27px;
-        margin-top: -27px;
+        position: absolute; left: 50%; top: 50%;
+        width: 54px; height: 54px;
+        margin-left: -27px; margin-top: -27px;
         border-radius: 50%;
         background: rgba(255, 140, 0, 0.9);
         border: 2px solid rgba(255, 255, 255, 0.7);
@@ -173,7 +165,10 @@ let victory = false;
 
 nickInput.value = '';
 
-// НЕТ поворота на телефоне: всегда нормальная ориентация, окно по экрану
+let viewScale = 1;
+let offsetX = 0;
+let offsetY = 0;
+
 function resize() {
     const dpr = window.devicePixelRatio || 1;
     const vw = window.innerWidth;
@@ -196,6 +191,10 @@ function resize() {
     canvas.height = Math.floor(winH * dpr);
     canvas.style.width = winW + 'px';
     canvas.style.height = winH + 'px';
+
+    viewScale = Math.min(winW / WIDTH, winH / HEIGHT);
+    offsetX = (winW - WIDTH * viewScale) / 2;
+    offsetY = (winH - HEIGHT * viewScale) / 2;
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -289,7 +288,7 @@ function startGame() {
 // --- Джойстик ---
 let joyActive = false;
 let joyId = null;
-let joyX = 0, joyY = 0;
+let joyDirX = 0, joyDirY = 0;
 
 joystick.addEventListener('touchstart', e => {
     e.preventDefault();
@@ -316,8 +315,8 @@ function endJoystick(e) {
         if (t.identifier === joyId) {
             joyActive = false;
             joyId = null;
-            joyX = 0;
-            joyY = 0;
+            joyDirX = 0;
+            joyDirY = 0;
             stick.style.transform = 'translate(0px, 0px)';
         }
     }
@@ -333,10 +332,23 @@ function updateJoystick(cx, cy) {
     let dy = cy - centerY;
     const maxR = rect.width / 2 - 12;
     const len = Math.hypot(dx, dy);
-    if (len > maxR) { dx = dx / len * maxR; dy = dy / len * maxR; }
+
+    if (len > maxR) {
+        dx = dx / len * maxR;
+        dy = dy / len * maxR;
+    }
     stick.style.transform = `translate(${dx}px, ${dy}px)`;
-    joyX = dx / maxR;
-    joyY = dy / maxR;
+
+    const deadZone = 0.15;
+    const norm = len / maxR;
+
+    if (norm > deadZone) {
+        joyDirX = dx / len;
+        joyDirY = dy / len;
+    } else {
+        joyDirX = 0;
+        joyDirY = 0;
+    }
 }
 
 // --- Управление ПК ---
@@ -358,9 +370,11 @@ window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 
 function clientToWorld(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
+    const x = (clientX - rect.left) * (canvas.width / rect.width) / (window.devicePixelRatio || 1);
+    const y = (clientY - rect.top) * (canvas.height / rect.height) / (window.devicePixelRatio || 1);
     return {
-        x: (clientX - rect.left) / rect.width * WIDTH,
-        y: (clientY - rect.top) / rect.height * HEIGHT
+        x: (x - offsetX) / viewScale,
+        y: (y - offsetY) / viewScale
     };
 }
 window.addEventListener('mousemove', e => {
@@ -379,7 +393,6 @@ window.addEventListener('mousedown', e => {
 });
 window.addEventListener('mouseup', () => { mouseDown = false; });
 
-// Тап по экрану (не по джойстику) — возврат в меню после конца/победы
 stage.addEventListener('touchstart', e => {
     if (!gameStarted) return;
     if (e.target.closest('#joystick')) return;
@@ -456,13 +469,14 @@ function spawnParticles(x, y, color, count = 8) {
     }
 }
 
+// Враги спавнятся СРАЗУ ВНУТРИ ПОЛЯ у края — без торчащих полосок снаружи
 function spawnEnemy(lvl) {
     const side = Math.floor(Math.random() * 4);
     let x, y;
-    if (side === 0) { x = Math.random() * WIDTH; y = -30; }
-    else if (side === 1) { x = Math.random() * WIDTH; y = HEIGHT + 30; }
-    else if (side === 2) { x = -30; y = Math.random() * HEIGHT; }
-    else { x = WIDTH + 30; y = Math.random() * HEIGHT; }
+    if (side === 0) { x = 20 + Math.random() * (WIDTH - 40); y = 20; }
+    else if (side === 1) { x = 20 + Math.random() * (WIDTH - 40); y = HEIGHT - 60; }
+    else if (side === 2) { x = 20; y = 20 + Math.random() * (HEIGHT - 80); }
+    else { x = WIDTH - 20; y = 20 + Math.random() * (HEIGHT - 80); }
     const speed = 80 + lvl * 12 + Math.random() * 50;
     const hp = 40 + lvl * 15;
     const dmg = 8 + Math.floor(lvl / 2);
@@ -470,12 +484,8 @@ function spawnEnemy(lvl) {
 }
 
 function spawnBoss(lvl) {
-    const side = Math.floor(Math.random() * 4);
-    let x, y;
-    if (side === 0) { x = WIDTH / 2; y = -60; }
-    else if (side === 1) { x = WIDTH / 2; y = HEIGHT + 60; }
-    else if (side === 2) { x = -60; y = HEIGHT / 2; }
-    else { x = WIDTH + 60; y = HEIGHT / 2; }
+    const x = WIDTH / 2;
+    const y = 90;
     const hp = 400 + lvl * 80;
     boss = { x, y, speed: 50 + lvl * 5, hp, maxHp: hp, dmg: 20, size: 70 };
     sfxKill();
@@ -512,10 +522,9 @@ function update(dt) {
         if (dist > 5) { dx = ddx / dist; dy = ddy / dist; }
     }
 
-    // Джойстик на телефоне
-    if (isTouch && joyActive) {
-        dx += joyX;
-        dy += joyY;
+    if (isTouch && joyActive && (joyDirX !== 0 || joyDirY !== 0)) {
+        dx = joyDirX;
+        dy = joyDirY;
     }
 
     if (Math.abs(dx) > 0.05 || Math.abs(dy) > 0.05) {
@@ -658,90 +667,120 @@ function update(dt) {
     }
 }
 
+function drawWrapped(x, y, margin, fn) {
+    const offsetsX = [0];
+    const offsetsY = [0];
+    if (x < margin) offsetsX.push(WIDTH);
+    if (x > WIDTH - margin) offsetsX.push(-WIDTH);
+    if (y < margin) offsetsY.push(HEIGHT);
+    if (y > HEIGHT - margin) offsetsY.push(-HEIGHT);
+
+    for (const ox of offsetsX) {
+        for (const oy of offsetsY) {
+            fn(x + ox, y + oy);
+        }
+    }
+}
+
 function draw() {
     const dpr = window.devicePixelRatio || 1;
     const cw = canvas.width / dpr;
     const ch = canvas.height / dpr;
 
-    // --- Игровой мир (масштабируется) ---
+    // --- Игровой мир ---
     ctx.save();
-    ctx.scale(cw / WIDTH, ch / HEIGHT);
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(viewScale, viewScale);
+
+    // Жёстко обрезаем всё за пределами мира — никаких полосок по краям
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDTH, HEIGHT);
+    ctx.clip();
 
     ctx.fillStyle = bgColor; ctx.fillRect(0, 0, WIDTH, HEIGHT);
     ctx.fillStyle = grassColor; ctx.fillRect(0, HEIGHT - 40, WIDTH, 40);
 
     for (const c of coins) {
-        ctx.beginPath(); ctx.fillStyle = COIN_COLOR;
-        ctx.arc(c.x, c.y, 10, 0, Math.PI * 2); ctx.fill();
+        drawWrapped(c.x, c.y, 20, (dx, dy) => {
+            ctx.beginPath(); ctx.fillStyle = COIN_COLOR;
+            ctx.arc(dx, dy, 10, 0, Math.PI * 2); ctx.fill();
+        });
     }
 
     for (const e of enemies) {
-        ctx.fillStyle = enemyColor;
-        ctx.fillRect(e.x - 15, e.y - 15, 30, 30);
-        const ratio = Math.max(e.hp, 0) / e.maxHp;
-        ctx.fillStyle = '#500000'; ctx.fillRect(e.x - 15, e.y - 25, 30, 4);
-        ctx.fillStyle = '#ff3c3c'; ctx.fillRect(e.x - 15, e.y - 25, 30 * ratio, 4);
+        drawWrapped(e.x, e.y, 30, (ex, ey) => {
+            ctx.fillStyle = enemyColor;
+            ctx.fillRect(ex - 15, ey - 15, 30, 30);
+            const ratio = Math.max(e.hp, 0) / e.maxHp;
+            ctx.fillStyle = '#500000'; ctx.fillRect(ex - 15, ey - 25, 30, 4);
+            ctx.fillStyle = '#ff3c3c'; ctx.fillRect(ex - 15, ey - 25, 30 * ratio, 4);
+        });
     }
 
     if (boss) {
-        ctx.fillStyle = '#ff2020';
-        ctx.fillRect(boss.x - 35, boss.y - 35, 70, 70);
-        ctx.strokeStyle = '#ffff00'; ctx.lineWidth = 4;
-        ctx.strokeRect(boss.x - 35, boss.y - 35, 70, 70);
-        ctx.fillStyle = '#000';
-        ctx.beginPath();
-        ctx.arc(boss.x - 12, boss.y - 8, 8, 0, Math.PI * 2);
-        ctx.arc(boss.x + 12, boss.y - 8, 8, 0, Math.PI * 2);
-        ctx.fill();
+        drawWrapped(boss.x, boss.y, 50, (bx, by) => {
+            ctx.fillStyle = '#ff2020';
+            ctx.fillRect(bx - 35, by - 35, 70, 70);
+            ctx.strokeStyle = '#ffff00'; ctx.lineWidth = 4;
+            ctx.strokeRect(bx - 35, by - 35, 70, 70);
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(bx - 12, by - 8, 8, 0, Math.PI * 2);
+            ctx.arc(bx + 12, by - 8, 8, 0, Math.PI * 2);
+            ctx.fill();
+        });
     }
 
     for (const b of bullets) {
-        ctx.beginPath(); ctx.fillStyle = BULLET_COLOR;
-        ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
+        drawWrapped(b.x, b.y, 10, (bx, by) => {
+            ctx.beginPath(); ctx.fillStyle = BULLET_COLOR;
+            ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill();
+        });
     }
 
     if (alive) {
-        ctx.fillStyle = PLAYER_COLOR;
-        ctx.fillRect(player.x - 15, player.y - 15, 30, 30);
-        ctx.beginPath(); ctx.fillStyle = WHITE;
-        ctx.arc(player.x - 5, player.y - 5, 4, 0, Math.PI * 2);
-        ctx.arc(player.x + 5, player.y - 5, 4, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath(); ctx.fillStyle = '#000';
-        ctx.arc(player.x - 5, player.y - 5, 2, 0, Math.PI * 2);
-        ctx.arc(player.x + 5, player.y - 5, 2, 0, Math.PI * 2);
-        ctx.fill();
+        drawWrapped(player.x, player.y, 30, (px, py) => {
+            ctx.fillStyle = PLAYER_COLOR;
+            ctx.fillRect(px - 15, py - 15, 30, 30);
+            ctx.beginPath(); ctx.fillStyle = WHITE;
+            ctx.arc(px - 5, py - 5, 4, 0, Math.PI * 2);
+            ctx.arc(px + 5, py - 5, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath(); ctx.fillStyle = '#000';
+            ctx.arc(px - 5, py - 5, 2, 0, Math.PI * 2);
+            ctx.arc(px + 5, py - 5, 2, 0, Math.PI * 2);
+            ctx.fill();
 
-        ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
-        ctx.fillStyle = '#00000088'; ctx.fillText(playerName, player.x + 1, player.y - 21);
-        ctx.fillStyle = '#ffffff'; ctx.fillText(playerName, player.x, player.y - 22);
+            ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
+            ctx.fillStyle = '#00000088'; ctx.fillText(playerName, px + 1, py - 21);
+            ctx.fillStyle = '#ffffff'; ctx.fillText(playerName, px, py - 22);
+        });
     }
 
     for (const p of particles) {
-        ctx.beginPath(); ctx.fillStyle = p.color;
-        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+        drawWrapped(p.x, p.y, 10, (px, py) => {
+            ctx.beginPath(); ctx.fillStyle = p.color;
+            ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill();
+        });
     }
 
     ctx.restore();
 
-    // --- HUD (в реальных пикселях экрана) ---
+    // --- HUD ---
     const pad = 14;
     const barW = Math.min(220, cw * 0.4);
 
-    // HP-бар
     ctx.fillStyle = '#3c3c3c';
     ctx.fillRect(pad, pad, barW, 16);
     const hpRatio = Math.max(player.hp, 0) / player.maxHp;
     ctx.fillStyle = RED;
     ctx.fillRect(pad, pad, barW * hpRatio, 16);
 
-    // Очки
     ctx.fillStyle = WHITE;
     ctx.font = 'bold 18px Arial';
     ctx.textAlign = 'left';
     ctx.fillText(`Очки: ${score}`, pad, pad + 40);
 
-    // Уровень и тема — ниже кнопки звука (кнопка занимает верхние правые 44+12px)
     ctx.textAlign = 'right';
     ctx.font = 'bold 17px Arial';
     ctx.fillStyle = WHITE;
@@ -751,14 +790,12 @@ function draw() {
     ctx.fillStyle = '#8aa0c8';
     ctx.fillText(THEMES[(selectedLevel - 1) % THEMES.length].name, cw - pad, 96);
 
-    // Таймер до победы — сверху по центру
     const remaining = Math.max(0, targetTime - levelTime);
     ctx.textAlign = 'center';
     ctx.font = 'bold 20px Arial';
     ctx.fillStyle = WHITE;
     ctx.fillText(`До победы: ${Math.ceil(remaining)}`, cw / 2, 28);
 
-    // Полоса босса
     if (boss) {
         const bw = Math.min(420, cw * 0.55);
         const bh = 16;
